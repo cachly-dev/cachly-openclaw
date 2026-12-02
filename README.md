@@ -248,7 +248,7 @@ await brain.sessionStart()
 // → "💡 alice solved deploy:k8s 1d ago: ..."
 ```
 
-Team Brains from €49/month (up to 5 people) at [cachly.dev/teams](https://cachly.dev/teams). Organisations are free.
+Team Brains from €9 per seat/month (from 3 seats) at [cachly.dev/teams](https://cachly.dev/teams). Organisations are free.
 
 ---
 
