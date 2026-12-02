@@ -1,22 +1,11 @@
 # @cachly-dev/openclaw
 
-> **cachly today:** cachly is a shared team memory for AI coding tools, connected over MCP. "Explain it once. Every AI knows it." It works with Claude Code, Cursor, GitHub Copilot, Windsurf, Cline, Zed, Codex CLI, Gemini CLI, Google Antigravity, Grok Build and JetBrains IDEs, and there is an Obsidian plugin. Set it up with:
->
-> ```bash
-> npx @cachly-dev/mcp-server@latest autopilot
-> ```
->
-> More at [cachly.dev](https://cachly.dev/?utm_source=github&utm_medium=repo&utm_campaign=cachly-openclaw).
->
-> **This repository:** a community-maintained TypeScript client. It provides, for OpenClaw agents, a semantic LLM cache, session store and memory adapter on a cachly cache instance, plus a bridge that reads and writes the lessons stored on that instance. The shared team memory itself is set up through the command above, not through this client.
-> By default, no generative AI model reads or rewrites your lessons. A small ranking model in the EU only scores them.
-
 > **You paid $0.08 for that answer. The next 1,000 identical asks: $0.00.**  
 > Semantic LLM cache + persistent sessions + AI memory. 3 lines. No embeddings required.
 
 [![npm](https://img.shields.io/npm/v/@cachly-dev/openclaw?color=red&logo=npm)](https://www.npmjs.com/package/@cachly-dev/openclaw)
 [![npm downloads](https://img.shields.io/npm/dm/@cachly-dev/openclaw?color=blue)](https://www.npmjs.com/package/@cachly-dev/openclaw)
-
+[![Free tier](https://img.shields.io/badge/Free%20tier-€0%2Fmo-brightgreen)](https://cachly.dev)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](../../LICENSE)
 
 ---
@@ -45,7 +34,7 @@ npm install @cachly-dev/openclaw
 ```
 
 ```bash
-# Connection URL of your cachly instance (see cachly.dev):
+# Get a free Redis instance at cachly.dev (no credit card):
 CACHLY_URL=redis://:password@your-instance.cachly.dev:6379
 ```
 
@@ -259,7 +248,7 @@ await brain.sessionStart()
 // → "💡 alice solved deploy:k8s 1d ago: ..."
 ```
 
-Team setup and plans: [cachly.dev/teams](https://cachly.dev/teams).
+Team Brains from €15 per seat/month (from 3 seats) at [cachly.dev/teams](https://cachly.dev/teams). Organisations are free.
 
 ---
 
@@ -321,6 +310,7 @@ class CachlyBrainMemory(BaseMemory):
 
     def clear(self):
         pass  # Brain is persistent — clear not supported by design
+
 
 # Usage:
 from langchain.agents import initialize_agent, AgentType
@@ -384,6 +374,7 @@ class CachlyLearnTool(BaseTool):
             json={"topic": topic, "outcome": outcome, "what_worked": what_worked},
         )
         return f"✅ Stored lesson: {topic}"
+
 
 # Usage with CrewAI:
 from crewai import Agent, Task, Crew
@@ -475,6 +466,7 @@ class CachlyMemory(BaseMemory):
     def reset(self) -> None:
         pass  # Persistent by design
 
+
 # Usage:
 from llama_index.core.chat_engine import CondensePlusContextChatEngine
 
@@ -515,7 +507,7 @@ def cached_llm_call(prompt: str, llm_fn, namespace: str = "cachly:sem:qa") -> st
         ).json().get("data", [])
         cached = next((entry for entry in entries if entry.get("id") == hit.get("id")), None)
         if cached:
-            return cached["prompt"]  # Cache hit — no model call needed
+            return cached["prompt"]  # Cache hit — no LLM call needed
 
     # 2. Cache miss — call LLM
     response = llm_fn(prompt)
@@ -528,6 +520,7 @@ def cached_llm_call(prompt: str, llm_fn, namespace: str = "cachly:sem:qa") -> st
         json={"id": key, "prompt": response, "namespace": namespace},
     )
     return response
+
 
 # Usage with any LLM:
 import openai
@@ -552,7 +545,7 @@ CACHLY_JWT=cky_live_...          # from cachly.dev → Dashboard → API Keys
 CACHLY_BRAIN_INSTANCE_ID=...     # from cachly.dev → Dashboard → Brain
 ```
 
-Create your instance at **[cachly.dev/setup-ai](https://cachly.dev/setup-ai)**.
+Get your free instance at **[cachly.dev/setup-ai](https://cachly.dev/setup-ai)** — no credit card required.
 
 ---
 
