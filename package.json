@@ -1,6 +1,6 @@
 {
   "name": "@cachly-dev/openclaw",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Community-maintained client for cachly (Explain it once. Every AI knows it. — shared team memory in the EU). Core active development focuses on the MCP server and IDE integrations at cachly.dev.",
   "type": "module",
   "main": "./dist/index.js",
@@ -80,7 +80,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "homepage": "https://cachly.dev/docs/openclaw",
+  "homepage": "https://github.com/cachly-dev/cachly-openclaw#readme",
   "repository": {
     "type": "git",
     "url": "https://github.com/cachly-dev/cachly-openclaw"

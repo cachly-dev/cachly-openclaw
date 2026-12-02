@@ -1,12 +1,14 @@
 # @cachly-dev/openclaw
 
-> **You paid $0.08 for that answer. The next 1,000 identical asks: $0.00.**  
-> Semantic LLM cache + persistent sessions + AI memory. 3 lines. No embeddings required.
+Semantic cache, session store and memory adapter for LLM apps, backed by cachly. A question asked again in other words is answered from the cache instead of a new model call. Exact match and local BM25 search work without embeddings.
+
+> **Looking for shared team memory for Claude Code, Cursor, Copilot or JetBrains?** That is the MCP server:
+> [`@cachly-dev/mcp-server`](https://www.npmjs.com/package/@cachly-dev/mcp-server), set up with `npx @cachly-dev/mcp-server@latest autopilot`. Explain it once. Every AI knows it.
 
 [![npm](https://img.shields.io/npm/v/@cachly-dev/openclaw?color=red&logo=npm)](https://www.npmjs.com/package/@cachly-dev/openclaw)
 [![npm downloads](https://img.shields.io/npm/dm/@cachly-dev/openclaw?color=blue)](https://www.npmjs.com/package/@cachly-dev/openclaw)
-[![Free tier](https://img.shields.io/badge/Free%20tier-€0%2Fmo-brightgreen)](https://cachly.dev)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](../../LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
+[![Hosted in the EU](https://img.shields.io/badge/hosted_in-the_EU-003399)](https://cachly.dev/docs/eu-hosted-mcp-memory-server)
 
 ---
 
@@ -16,25 +18,25 @@
 // ❌ Before: Every user message calls OpenAI. Every time. No exceptions.
 const reply = await openai.chat.completions.create({ model: 'gpt-4o', messages })
 
-// ✅ After: Same questions = zero API calls = zero cost
+// ✅ After: a question the cache already knows is answered without an API call
 const cache = createSemanticLLMCache({ url: process.env.CACHLY_URL })
 const reply = await cache.getOrSet(userMessage, () =>
   openai.chat.completions.create({ model: 'gpt-4o', messages })
 )
 ```
 
-"How do I reset my password?" → "How can I reset my pw?" → **cache hit**. $0.00.
+"How do I reset my password?" → "How can I reset my pw?" → **cache hit**.
 
 ---
 
-## Setup — 60 seconds
+## Setup
 
 ```bash
 npm install @cachly-dev/openclaw
 ```
 
 ```bash
-# Get a free Redis instance at cachly.dev (no credit card):
+# Connection string of your cache instance, from the cachly.dev dashboard:
 CACHLY_URL=redis://:password@your-instance.cachly.dev:6379
 ```
 
@@ -42,7 +44,7 @@ CACHLY_URL=redis://:password@your-instance.cachly.dev:6379
 
 ## ⚡ Semantic LLM Cache — 3 lines
 
-Every time a user asks the same question in different words, you pay OpenAI again. This stops that.
+When a user asks the same question in different words, the cache answers it from storage instead of calling the model again.
 
 ```typescript
 import { createSemanticLLMCache } from '@cachly-dev/openclaw'
@@ -74,18 +76,17 @@ const cache = createSemanticLLMCache({
 })
 ```
 
-"How do I reset my password?" → "How can I reset my pw?" → **same cache hit**. 💰
+"How do I reset my password?" → "How can I reset my pw?" → **same cache hit**.
 
 ---
 
 ## 📊 What you see
 
-After 10 cache hits, the console logs:
+After 10 cache hits, the console logs a line like this (your numbers will differ):
 ```
 🎯 cachly: 12,340 tokens saved this session (10 hits)
    Full stats → cachly.dev/dashboard
 ```
-(Cost breakdown available in the dashboard.)
 
 ---
 
@@ -205,11 +206,7 @@ const answer = await cache.getOrSet(
 
 ## 🦾 OpenClaw adapter (bonus)
 
-OpenClaw exposes a library bridge subset of the Cachly Brain surface. The generated
-parity view is kept in [`../../docs/generated/surface-parity.md`](../../docs/generated/surface-parity.md),
-so this SDK does not need to manually mirror every MCP tool.
-
-If you use [OpenClaw](https://openclaw.dev) (22-channel AI assistant), one function wires everything:
+If you use [OpenClaw](https://openclaw.ai), one function wires everything:
 
 ```typescript
 import { createCachlyOpenClawConfig } from '@cachly-dev/openclaw'
@@ -237,18 +234,11 @@ This gives you: semantic cache + persistent sessions + Redis memory — all acro
 
 ## 👥 Team Brain
 
-One shared cachly instance → every team member gets smarter from each other's work:
+Shared team memory for AI coding tools (lessons, decisions, fixed bugs) runs through the MCP server, not this package: [`@cachly-dev/mcp-server`](https://www.npmjs.com/package/@cachly-dev/mcp-server). A fix one person records is there for the whole team, in Claude Code, Cursor, Copilot or JetBrains, with the name of whoever learned it.
 
-```typescript
-// Alice fixes a deploy issue:
-await brain.learnFromAttempts({ topic: 'deploy:k8s', outcome: 'success', whatWorked: '...' })
+By default, no generative AI model reads or rewrites your lessons. A small ranking model in the EU only scores them.
 
-// Bob starts a session the next day:
-await brain.sessionStart()
-// → "💡 alice solved deploy:k8s 1d ago: ..."
-```
-
-Team Brains from €15 per seat/month (from 3 seats) at [cachly.dev/teams](https://cachly.dev/teams). Organisations are free.
+Teams: [cachly.dev/teams](https://cachly.dev/teams). Plans and prices: [cachly.dev/pricing](https://cachly.dev/pricing).
 
 ---
 
@@ -545,7 +535,7 @@ CACHLY_JWT=cky_live_...          # from cachly.dev → Dashboard → API Keys
 CACHLY_BRAIN_INSTANCE_ID=...     # from cachly.dev → Dashboard → Brain
 ```
 
-Get your free instance at **[cachly.dev/setup-ai](https://cachly.dev/setup-ai)** — no credit card required.
+Get your instance and API key at **[cachly.dev/setup-ai](https://cachly.dev/setup-ai)**. There is a free plan.
 
 ---
 
@@ -554,7 +544,7 @@ Get your free instance at **[cachly.dev/setup-ai](https://cachly.dev/setup-ai)**
 - 📖 [cachly.dev docs](https://cachly.dev/docs)
 - 🧠 [AI Memory / MCP Server](https://cachly.dev/docs/ai-memory)
 - 📦 [`@cachly-dev/mcp-server`](https://www.npmjs.com/package/@cachly-dev/mcp-server) — give your AI editor persistent memory
-- 🤖 [OpenClaw](https://openclaw.dev)
+- 🤖 [OpenClaw](https://openclaw.ai)
 - 📦 [npm](https://www.npmjs.com/package/@cachly-dev/openclaw)
 - 🐛 [Issues](https://github.com/cachly-dev/cachly-openclaw/issues)
 
