@@ -37,9 +37,6 @@
   },
   "keywords": [
     "llm-cache",
-    "semantic-cache",
-    "ai-cache",
-    "openai-cache",
     "bm25",
     "vector-cache",
     "session-store",
@@ -50,8 +47,6 @@
     "anthropic",
     "gpt",
     "claude",
-    "redis",
-    "valkey",
     "cache",
     "cachly",
     "openclaw",
