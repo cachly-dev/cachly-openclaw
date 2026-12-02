@@ -1,7 +1,7 @@
 {
   "name": "@cachly-dev/openclaw",
   "version": "0.5.1",
-  "description": "cachly client for Node.js: semantic LLM cache, persistent sessions and a Brain adapter (lessons, recall) for OpenAI, Anthropic, LangChain and Vercel AI SDK. Servers in Germany (EU).",
+  "description": "Community-maintained client for cachly (Explain it once. Every AI knows it. — shared team memory in the EU). Core active development focuses on the MCP server and IDE integrations at cachly.dev.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
