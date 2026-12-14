@@ -2,7 +2,7 @@
 
 Semantic cache, session store and memory adapter for LLM apps, backed by cachly. A question asked again in other words is answered from the cache instead of a new model call. Exact match and local BM25 search work without embeddings.
 
-> **Looking for shared team memory for Claude Code, Cursor, Copilot or JetBrains?** That is the MCP server:
+> **Looking for shared memory across your AI tools and your team?** It works with Claude Code, Cursor, GitHub Copilot, Windsurf, Cline, Continue.dev, Zed, Codex CLI, Gemini CLI, Google Antigravity, Grok Build and OpenCode, and with JetBrains IDEs. That is the MCP server:
 > [`@cachly-dev/mcp-server`](https://www.npmjs.com/package/@cachly-dev/mcp-server), set up with `npx @cachly-dev/mcp-server@latest autopilot`. Explain it once. Every AI knows it.
 
 [![npm](https://img.shields.io/npm/v/@cachly-dev/openclaw?color=red&logo=npm)](https://www.npmjs.com/package/@cachly-dev/openclaw)
@@ -42,7 +42,7 @@ CACHLY_URL=redis://:password@your-instance.cachly.dev:6379
 
 ---
 
-## ⚡ Semantic LLM Cache — 3 lines
+## ⚡ Semantic LLM Cache: 3 lines
 
 When a user asks the same question in different words, the cache answers it from storage instead of calling the model again.
 
@@ -51,14 +51,14 @@ import { createSemanticLLMCache } from '@cachly-dev/openclaw'
 
 const cache = createSemanticLLMCache({ url: process.env.CACHLY_URL! })
 
-// Wrap any LLM call — that's it
+// Wrap any LLM call, that's it
 const answer = await cache.getOrSet(
   userPrompt,
   () => openai.chat.completions.create({ model: 'gpt-4o', messages: [...] })
 )
 ```
 
-**Without an embed function + no vectorUrl:** exact-match caching + **local BM25+ fuzzy search** kick in immediately (no API calls). "how do I reset password?" matches "password reset help" — pure in-process.
+**Without an embed function + no vectorUrl:** exact-match caching + **local BM25+ fuzzy search** kick in immediately (no API calls). "how do I reset password?" matches "password reset help", purely in-process.
 
 **Without an embed function + vectorUrl:** BM25 + hosted pgvector index, higher hit rates across large caches.
 
@@ -92,7 +92,7 @@ After 10 cache hits, the console logs a line like this (your numbers will differ
 
 ## 🗄️ Session Store
 
-Persist conversation history in Redis — no cold starts, no lost context:
+Persist conversation history in Redis: no cold starts, no lost context:
 
 ```typescript
 import { createCachlySessionStore } from '@cachly-dev/openclaw'
@@ -106,13 +106,13 @@ const history = await sessions.get(userId)
 await sessions.set(userId, [...history, { role: 'user', content: message }])
 ```
 
-Works with any LLM framework — OpenAI, LangChain, Vercel AI SDK, etc.
+Works with any LLM framework: OpenAI, LangChain, Vercel AI SDK, etc.
 
 ---
 
 ## 🧠 Memory Adapter
 
-Long-term semantic memory — store facts, recall by meaning:
+Long-term semantic memory: store facts, recall by meaning:
 
 ```typescript
 import { createCachlyMemoryAdapter } from '@cachly-dev/openclaw'
@@ -133,7 +133,7 @@ const results = await memory.search('programming language preference', { topK: 5
 
 ## 🔍 Brain Search (BM25+)
 
-Full-text search over cached data — no embeddings needed:
+Full-text search over cached data, no embeddings needed:
 
 ```typescript
 import { brainSearch } from '@cachly-dev/openclaw'
@@ -144,7 +144,7 @@ const results = await brainSearch(process.env.CACHLY_VECTOR_URL!, 'deploy authen
 
 ---
 
-## 🧩 Standalone — works with any LLM stack
+## 🧩 Standalone: works with any LLM stack
 
 No OpenClaw needed. Drop into LangChain, Vercel AI SDK, plain `fetch`, or any custom pipeline:
 
@@ -228,13 +228,13 @@ const app = new OpenClawApp({
 })
 ```
 
-This gives you: semantic cache + persistent sessions + Redis memory — all across WhatsApp, Telegram, Slack, Discord at once.
+This gives you: semantic cache + persistent sessions + Redis memory, all across WhatsApp, Telegram, Slack, Discord at once.
 
 ---
 
 ## 👥 Team Brain
 
-Shared team memory for AI coding tools (lessons, decisions, fixed bugs) runs through the MCP server, not this package: [`@cachly-dev/mcp-server`](https://www.npmjs.com/package/@cachly-dev/mcp-server). A fix one person records is there for the whole team, in Claude Code, Cursor, Copilot or JetBrains, with the name of whoever learned it.
+Shared team memory for AI coding tools (lessons, decisions, fixed bugs) runs through the MCP server, not this package: [`@cachly-dev/mcp-server`](https://www.npmjs.com/package/@cachly-dev/mcp-server). A fix one person records is there for the whole team, in every connected AI tool, with the name of whoever learned it.
 
 By default, no generative AI model reads or rewrites your lessons. A small ranking model in the EU only scores them.
 
@@ -246,8 +246,8 @@ Teams: [cachly.dev/teams](https://cachly.dev/teams). Plans and prices: [cachly.d
 
 | Level | What you get | Setup |
 |-------|-------------|-------|
-| **Free — Exact + BM25** | In-process BM25+ fuzzy matching, zero config | `CACHLY_URL` only |
-| **Free — Semantic cache** | Semantic matching by meaning | + `embedFn` |
+| **Free: Exact + BM25** | In-process BM25+ fuzzy matching, zero config | `CACHLY_URL` only |
+| **Free: Semantic cache** | Semantic matching by meaning | + `embedFn` |
 | **Solo, Team, Business** | More semantic-cache entries and requests per plan | [cachly.dev/pricing](https://cachly.dev/pricing) |
 | **Team Brain** | Shared knowledge, team lessons, analytics | cachly.dev/teams |
 
@@ -257,7 +257,7 @@ Teams: [cachly.dev/teams](https://cachly.dev/teams). Plans and prices: [cachly.d
 
 OpenClaw has a TypeScript SDK, but Python AI agents can use Cachly's REST API directly for persistent memory and semantic caching. Here are patterns for the most popular frameworks.
 
-### LangChain — Persistent Agent Memory
+### LangChain: Persistent Agent Memory
 
 ```python
 import os, requests
@@ -271,7 +271,7 @@ INSTANCE_ID = os.environ["CACHLY_BRAIN_INSTANCE_ID"]
 HEADERS = {"Authorization": f"Bearer {CACHLY_JWT}", "Content-Type": "application/json"}
 
 class CachlyBrainMemory(BaseMemory):
-    """LangChain memory backed by Cachly Brain — survives restarts."""
+    """LangChain memory backed by Cachly Brain, survives restarts."""
 
     @property
     def memory_variables(self):
@@ -299,7 +299,7 @@ class CachlyBrainMemory(BaseMemory):
             )
 
     def clear(self):
-        pass  # Brain is persistent — clear not supported by design
+        pass  # Brain is persistent: clear not supported by design
 
 
 # Usage:
@@ -316,7 +316,7 @@ agent = initialize_agent(
 )
 ```
 
-### CrewAI — Shared Team Brain Tool
+### CrewAI: Shared Team Brain Tool
 
 ```python
 import os, requests
@@ -419,7 +419,7 @@ ALWAYS end by calling store_lesson() with what you discovered.""",
 )
 ```
 
-### LlamaIndex — QueryEngine with Cachly Memory
+### LlamaIndex: QueryEngine with Cachly Memory
 
 ```python
 import os, requests
@@ -470,7 +470,7 @@ response = chat_engine.chat("How did we fix the last deployment issue?")
 
 ### Semantic Cache for LLM API Calls (Python)
 
-Skip expensive LLM calls for semantically similar prompts — no embeddings needed on your side:
+Skip expensive LLM calls for semantically similar prompts, no embeddings needed on your side:
 
 ```python
 import os, uuid, requests
@@ -497,9 +497,9 @@ def cached_llm_call(prompt: str, llm_fn, namespace: str = "cachly:sem:qa") -> st
         ).json().get("data", [])
         cached = next((entry for entry in entries if entry.get("id") == hit.get("id")), None)
         if cached:
-            return cached["prompt"]  # Cache hit — no LLM call needed
+            return cached["prompt"]  # Cache hit: no LLM call needed
 
-    # 2. Cache miss — call LLM
+    # 2. Cache miss: call LLM
     response = llm_fn(prompt)
 
     # 3. Store in semantic cache
@@ -543,7 +543,7 @@ Get your instance and API key at **[cachly.dev/setup-ai](https://cachly.dev/setu
 
 - 📖 [cachly.dev docs](https://cachly.dev/docs)
 - 🧠 [AI Memory / MCP Server](https://cachly.dev/docs/ai-memory)
-- 📦 [`@cachly-dev/mcp-server`](https://www.npmjs.com/package/@cachly-dev/mcp-server) — give your AI editor persistent memory
+- 📦 [`@cachly-dev/mcp-server`](https://www.npmjs.com/package/@cachly-dev/mcp-server): give your AI editor persistent memory
 - 🤖 [OpenClaw](https://openclaw.ai)
 - 📦 [npm](https://www.npmjs.com/package/@cachly-dev/openclaw)
 - 🐛 [Issues](https://github.com/cachly-dev/cachly-openclaw/issues)

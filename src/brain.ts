@@ -200,6 +200,25 @@ function relevance(queryTokens: string[], lesson: BrainLesson): number {
   return hits / queryTokens.length;
 }
 
+// ── Connection problems ───────────────────────────────────────────────────────
+
+/**
+ * One line for a person whose agents suddenly get no lessons. Never includes the
+ * connection string: it carries the password.
+ */
+function connectionHelp(err: unknown): string {
+  const code = (err as { code?: unknown } | null)?.code;
+  const text = `${err instanceof Error ? err.message : String(err)} ${typeof code === 'string' ? code : ''}`;
+  const where = 'Copy the current connection string (CACHLY_URL) from https://cachly.dev/instances';
+  if (/WRONGPASS|NOAUTH|invalid password|invalid username-password/i.test(text)) {
+    return `cachly: your Brain rejected the password in the connection string. ${where}.`;
+  }
+  if (/ENOTFOUND/.test(text)) {
+    return `cachly: the Brain address in your connection string no longer exists. ${where}.`;
+  }
+  return `cachly: your Brain did not answer, so no lessons are added until it does. If this stays, ${where.charAt(0).toLowerCase()}${where.slice(1)}.`;
+}
+
 // ── Implementation ────────────────────────────────────────────────────────────
 
 class CachlyBrain {
@@ -208,9 +227,12 @@ class CachlyBrain {
   private readonly topK: number;
   private readonly threshold: number;
   private readonly debug: boolean;
+  private warned = false;
 
   constructor(opts: CachlyBrainOptions) {
     this.redis = new Redis(opts.url);
+    // Without a listener ioredis prints "Unhandled error event" on every retry.
+    this.redis.on?.('error', (err: Error) => this.reportProblem(err));
     this.prefix = opts.prefix ?? 'cachly';
     this.topK = opts.topK ?? 5;
     this.threshold = opts.threshold ?? 0.12;
@@ -226,6 +248,14 @@ class CachlyBrain {
 
   private log(...args: unknown[]): void {
     if (this.debug) console.error('[cachly:brain]', ...args);
+  }
+
+  /** Say it once per bridge; the rest goes to the debug log. */
+  private reportProblem(err: unknown): void {
+    this.log('redis problem:', err);
+    if (this.warned) return;
+    this.warned = true;
+    console.warn(connectionHelp(err));
   }
 
   /** Scan every stored lesson (cursor-based, non-blocking). */
@@ -426,7 +456,7 @@ class CachlyBrain {
         const results = await this.recall(req.prompt, opts);
         briefing = this.formatBriefing(results);
       } catch (err) {
-        this.log('briefing recall failed (continuing):', err);
+        this.reportProblem(err); // the request goes on without a briefing
       }
       if (!briefing) return next(req);
       const systemPrompt = req.systemPrompt ? `${req.systemPrompt}\n\n${briefing}` : briefing;

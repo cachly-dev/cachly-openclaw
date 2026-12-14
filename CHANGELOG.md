@@ -7,6 +7,15 @@
 
 ---
 
+## [Unreleased]
+
+- **A broken Brain connection is no longer silent.** The Brain adapter prints one
+  line that says what is wrong (rejected password, unknown host, no answer) and
+  where to copy the current connection string. Requests still run without a
+  briefing. The line never contains the connection string.
+
+---
+
 ## [0.5.0] – 2026-10-16
 
 The Brain adapter now reads and writes lessons the way the cachly MCP server

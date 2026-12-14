@@ -5,6 +5,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // seed and inspect lessons directly.
 
 const store = new Map<string, string>();
+// Verbindungsfehler: was die naechste Abfrage wirft, und die angemeldeten 'error'-Hoerer.
+let ausfall: Error | null = null;
+const fehlerHoerer: Array<(e: Error) => void> = [];
 
 vi.mock("ioredis", () => {
   function match(pattern: string, key: string): boolean {
@@ -14,6 +17,9 @@ vi.mock("ioredis", () => {
   }
   function Redis() {
     return {
+      on: (ereignis: string, f: (e: Error) => void) => {
+        if (ereignis === "error") fehlerHoerer.push(f);
+      },
       get: (k: string) => Promise.resolve(store.has(k) ? store.get(k)! : null),
       set: (k: string, v: string) => {
         store.set(k, v);
@@ -22,6 +28,7 @@ vi.mock("ioredis", () => {
       mget: (keys: string[]) =>
         Promise.resolve(keys.map((k) => (store.has(k) ? store.get(k)! : null))),
       scan: (_cursor: string, _m: string, pattern: string) => {
+        if (ausfall) return Promise.reject(ausfall);
         const keys = [...store.keys()].filter((k) => match(pattern, k));
         return Promise.resolve(["0", keys]);
       },
@@ -243,5 +250,59 @@ describe("CachlyBrain.size", () => {
     seed("b:2", { outcome: "failure" });
     const brain = createCachlyBrain({ url: URL });
     expect(await brain.size()).toBe(2);
+  });
+});
+
+describe("CachlyBrain: kaputte Verbindung bleibt nicht still", () => {
+  const warnungen: string[] = [];
+  beforeEach(() => {
+    store.clear();
+    ausfall = null;
+    fehlerHoerer.length = 0;
+    warnungen.length = 0;
+    vi.spyOn(console, "warn").mockImplementation((...a: unknown[]) => {
+      warnungen.push(a.join(" "));
+    });
+  });
+
+  const frage = async (brain: ReturnType<typeof createCachlyBrain>) => {
+    let gesehen: { prompt: string; systemPrompt?: string } | undefined;
+    await brain.briefingMiddleware()({ prompt: "deploy to fly" }, async (req) => {
+      gesehen = req;
+      return "ok";
+    });
+    return gesehen;
+  };
+
+  it("falsches Passwort: die Anfrage laeuft weiter, einmal eine Zeile mit dem Weg zur Loesung", async () => {
+    ausfall = new Error("WRONGPASS invalid username-password pair or user is disabled.");
+    const brain = createCachlyBrain({ url: URL });
+    expect((await frage(brain))?.systemPrompt).toBeUndefined();
+    await frage(brain);
+    expect(warnungen).toHaveLength(1);
+    expect(warnungen[0]).toContain("rejected the password");
+    expect(warnungen[0]).toContain("CACHLY_URL");
+    expect(warnungen[0]).toContain("https://cachly.dev/instances");
+  });
+
+  it("Brain-Adresse gibt es nicht mehr: eigener Satz, auch wenn nur das error-Ereignis kommt", () => {
+    createCachlyBrain({ url: URL });
+    const weg = Object.assign(new Error("getaddrinfo ENOTFOUND brain.example"), { code: "ENOTFOUND" });
+    for (const f of fehlerHoerer) {
+      f(weg);
+      f(weg);
+    }
+    expect(warnungen).toHaveLength(1);
+    expect(warnungen[0]).toContain("no longer exists");
+  });
+
+  it("kein Kennwort und keine Adresse in der Zeile; gesunde Verbindung warnt nicht", async () => {
+    const brain = createCachlyBrain({ url: "redis://:geheim123@localhost:6379" });
+    await frage(brain);
+    expect(warnungen).toHaveLength(0);
+    ausfall = new Error("connect ETIMEDOUT");
+    await frage(brain);
+    expect(warnungen).toHaveLength(1);
+    expect(warnungen[0]).not.toContain("geheim123");
   });
 });
