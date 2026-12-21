@@ -3,7 +3,7 @@
 Semantic cache, session store and memory adapter for LLM apps, backed by cachly. A question asked again in other words is answered from the cache instead of a new model call. Exact match and local BM25 search work without embeddings.
 
 > **Looking for shared memory across your AI tools and your team?** It works with Claude Code, Cursor, GitHub Copilot, Windsurf, Cline, Continue.dev, Zed, Codex CLI, Gemini CLI, Google Antigravity, Grok Build and OpenCode, and with JetBrains IDEs. That is the MCP server:
-> [`@cachly-dev/mcp-server`](https://www.npmjs.com/package/@cachly-dev/mcp-server), set up with `npx @cachly-dev/mcp-server@latest autopilot`. Explain it once. Every AI knows it.
+> [`@cachly-dev/mcp-server`](https://www.npmjs.com/package/@cachly-dev/mcp-server), set up with `npx -y @cachly-dev/mcp-server@latest autopilot`. Explain it once. Every AI knows it.
 
 [![npm](https://img.shields.io/npm/v/@cachly-dev/openclaw?color=red&logo=npm)](https://www.npmjs.com/package/@cachly-dev/openclaw)
 [![npm downloads](https://img.shields.io/npm/dm/@cachly-dev/openclaw?color=blue)](https://www.npmjs.com/package/@cachly-dev/openclaw)
