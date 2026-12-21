@@ -1,6 +1,6 @@
 {
   "name": "@cachly-dev/openclaw",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "Community-maintained client for cachly (Explain it once. Every AI knows it. — shared team memory in the EU). Core active development focuses on the MCP server and IDE integrations at cachly.dev.",
   "type": "module",
   "main": "./dist/index.js",
@@ -27,9 +27,17 @@
       "default": "./dist/brain.js"
     }
   },
+  "files": [
+    "dist",
+    "!dist/__tests__",
+    "!dist/**/*.map",
+    "scripts/postinstall.js",
+    "CHANGELOG.md"
+  ],
   "scripts": {
-    "build": "tsc",
-    "dev": "tsc --watch",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && npm run build",
+    "dev": "tsc -p tsconfig.build.json --watch",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",

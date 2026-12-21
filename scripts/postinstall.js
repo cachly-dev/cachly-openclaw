@@ -19,10 +19,11 @@ ${line}
 
   ${c.bold}You paid for that LLM answer. Stop paying for it again.${c.reset}
 
-  ${c.cyan}const cache = createSemanticLLMCache({ url: process.env.CACHLY_URL })${c.reset}
-  ${c.cyan}const reply = await cache.getOrSet(prompt, () => openai.chat(...))${c.reset}
+  ${c.cyan}const cached = await createSemanticLLMCache({ url: process.env.CACHLY_URL })${c.reset}
+  ${c.cyan}const reply  = await cached({ prompt, model }, (req) => callYourModel(req))${c.reset}
 
-  ${c.green}Same question = $0.00. Always. Free instance at cachly.dev${c.reset}
+  ${c.green}A question the cache knows is answered without a model call.${c.reset}
+  ${c.yellow}OpenClaw:${c.reset} ${c.cyan}openclaw mcp add cachly --url https://mcp.cachly.dev/mcp/<instance_id> --transport streamable-http --no-probe${c.reset}
 
   ${c.dim}───────────────────────────────────────────────────────${c.reset}
   ${c.yellow}🧠 Also give your AI editor permanent memory:${c.reset}

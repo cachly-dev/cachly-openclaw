@@ -7,8 +7,36 @@
 
 ---
 
-## [Unreleased]
+## [0.5.4] – 2026-12-21
 
+### Fixed
+
+- **The BM25 tier answers again.** Without an `embedFn` the middleware
+  promised exact match plus local BM25+ search, but the BM25 search never hit:
+  a miss was stored only under `<ns>:exact:<hash>`, while the search scanned
+  `<ns>:val:*`. It also scored the stored answers, not the questions. Each
+  miss now stores its question under `<ns>:q:<id>` and its answer under
+  `<ns>:val:<id>`, and the search ranks the questions.
+- **A BM25 hit needs most words of both questions.** At least 60 % of the new
+  question's words must be in the cached question and 75 % of the cached
+  question's words in the new one. One shared word ("reset") or a shared
+  preamble with another topic is no longer served the other answer.
+- **No more exact-match collisions.** The exact key was the first 32 base64
+  characters of the prompt, so two prompts with the same first 24 bytes shared
+  one answer. It is now the full SHA-256 of the prompt. Existing exact entries
+  are read as misses once and then stored again.
+- **`npm pack` ships only the package.** `package.json` has a `files` field:
+  `dist/` (JavaScript and type declarations), `scripts/postinstall.js`,
+  `README.md`, `CHANGELOG.md`. Tests, TypeScript sources, sourcemaps and
+  tsconfig are no longer in the tarball. `prepack` builds `dist/` fresh.
+- **README examples match the API.** `cache.getOrSet()` never existed:
+  `createSemanticLLMCache()` is async and returns a middleware
+  `(req, next) => Promise<LLMResponse>`. The session store, memory adapter,
+  `brainSearch()` and OpenClaw examples are corrected as well. Every TypeScript
+  block in the README is compiled against the exports in the test suite.
+- **The README starts with the remote MCP server for OpenClaw**
+  (`openclaw mcp add cachly --url https://mcp.cachly.dev/mcp/<instance_id> --transport streamable-http --no-probe`),
+  which runs the full server side cachly ranking.
 - **A broken Brain connection is no longer silent.** The Brain adapter prints one
   line that says what is wrong (rejected password, unknown host, no answer) and
   where to copy the current connection string. Requests still run without a

@@ -1,5 +1,6 @@
 # Wird in den oeffentlichen Spiegel cachly-openclaw kopiert und haelt dort
-# node_modules draussen. NICHT dist/ eintragen: package.json hat kein
-# "files"-Feld, npm nimmt diese Datei dann als Packliste — dist/ fehlte
-# im veroeffentlichten Paket.
+# node_modules draussen. Was ins npm-Paket kommt, bestimmt seit 0.5.4 das
+# Feld "files" in package.json (geprueft in src/__tests__/packliste.test.ts).
+# dist/ trotzdem NICHT hier eintragen: ohne "files" nahm npm diese Datei als
+# Packliste, und dist/ fehlte im veroeffentlichten Paket.
 node_modules/

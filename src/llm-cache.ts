@@ -31,7 +31,7 @@
  */
 
 import { Redis } from 'ioredis';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -77,16 +77,15 @@ export interface SemanticLLMCacheOptions {
   vectorUrl?: string;
   /**
    * Embedding function for semantic matching.
-   * Optional — when omitted:
-   *  - With vectorUrl: BM25 keyword-based fuzzy matching (no embeddings needed)
-   *  - Without vectorUrl: exact-match (hash) caching
+   * Optional. When omitted: exact-match (hash) caching plus local BM25+
+   * keyword matching over the cached questions (no embeddings needed).
    * Add embedFn to upgrade to full pgvector semantic matching (+30% more hits).
    * @example async (text) => openai.embeddings.create({ model: 'text-embedding-3-small', input: text }).then(r => r.data[0].embedding)
    */
   embedFn?: EmbedFn;
   /**
    * BM25 match score threshold (default: 2.0).
-   * Only relevant when vectorUrl is provided but no embedFn.
+   * Only used when no embedFn is given.
    * Higher = stricter keyword match required.
    */
   bm25Threshold?: number;
@@ -238,11 +237,26 @@ function normalizePrompt(text: string, fillerWords: string[] = DEFAULT_FILLER_WO
 //  • Levenshtein fuzzy match (distance ≤ 2, for typos)
 //  • Recency decay (7-day half-life)
 //  • Multi-query splitting (semicolons, numbered lists, conjunctions)
+//
+// What is indexed: the QUESTION of every cached entry, stored under
+// `<ns>:q:<id>`, next to its answer under `<ns>:val:<id>`. Until 0.5.3 the
+// search scanned `<ns>:val:*` and scored the answers, while the exact path
+// wrote only `<ns>:exact:<hash>`, so without embedFn the tier never hit.
 
 const BM25_K1    = 1.2;
 const BM25_B     = 0.75;
 const BM25_DELTA = 1.0;
 const RECENCY_HALF_LIFE_DAYS = 7;
+/**
+ * A cache answers in place of the model, so a high score alone is not enough.
+ * BM25_MIN_QUERY_COVERAGE: share of the new question's words found in the
+ * cached question (one shared word like "reset" is a different question).
+ * BM25_MIN_DOC_COVERAGE: share of the cached question's words found in the
+ * new one (a shared preamble like "Please explain in detail: ..." with a
+ * different topic is a different question).
+ */
+const BM25_MIN_QUERY_COVERAGE = 0.6;
+const BM25_MIN_DOC_COVERAGE = 0.75;
 
 const STOPWORDS = new Set([
   'a','an','the','and','or','but','in','on','at','to','for','of','with','by',
@@ -295,8 +309,9 @@ function bm25SplitQuery(q: string): string[] {
 }
 
 /**
- * Local BM25+ search over arbitrary key→value Redis entries.
+ * Local BM25+ search over the cached questions of a namespace.
  * No embeddings, no API calls — pure in-process scoring.
+ * Returns the `<ns>:val:<id>` key of the answer that belongs to each hit.
  */
 async function localBM25Search(
   redis: Redis,
@@ -305,9 +320,10 @@ async function localBM25Search(
   topK = 3,
   minScore = 1.5,
 ): Promise<BM25Match[]> {
-  // Scan all value keys in the namespace
+  // Scan all question keys in the namespace
   const allKeys: string[] = [];
-  const stream = (redis as any).scanStream({ match: `${namespace}:val:*`, count: 200 });
+  const qPrefix = `${namespace}:q:`;
+  const stream = (redis as any).scanStream({ match: `${qPrefix}*`, count: 200 });
   await new Promise<void>((resolve, reject) => {
     stream.on('data', (batch: string[]) => allKeys.push(...batch));
     stream.on('end', resolve);
@@ -324,7 +340,8 @@ async function localBM25Search(
   for (let i = 0; i < allKeys.length; i++) {
     const content = results?.[i]?.[1] as string | null;
     if (!content) continue;
-    const tokens = bm25Tokenize(`${allKeys[i]} ${content}`);
+    // The question only: the key is a random id and carries no meaning.
+    const tokens = bm25Tokenize(content);
     if (!tokens.length) continue;
     const freq = new Map<string,number>();
     for (const t of tokens) freq.set(t, (freq.get(t) ?? 0) + 1);
@@ -332,7 +349,7 @@ async function localBM25Search(
     for (let j = 0; j < tokens.length - 1; j++) bigrams.add(`${tokens[j]}|${tokens[j+1]}`);
     const tsMatch = content.match(/"(?:ts|created|created_at|timestamp)"\s*:\s*"([^"]+)"/);
     const ts = tsMatch ? Date.parse(tsMatch[1]) : undefined;
-    docs.push({ key: allKeys[i], content, tokens, freq, bigrams, ts: isNaN(ts as any) ? undefined : ts });
+    docs.push({ key: `${namespace}:val:${allKeys[i].slice(qPrefix.length)}`, content, tokens, freq, bigrams, ts: isNaN(ts as any) ? undefined : ts });
     totalToks += tokens.length;
   }
   if (!docs.length) return [];
@@ -369,12 +386,15 @@ async function localBM25Search(
     for (const doc of docs) {
       let score = 0; const matched: string[] = [];
       const docTerms = new Set(doc.tokens);
+      const docHit = new Set<string>();
       for (const qt of qTokens) {
         const exact = bm25Term(qt, doc);
-        if (exact > 0) { score += exact; matched.push(qt); continue; }
+        if (exact > 0) { score += exact; matched.push(qt); docHit.add(qt); continue; }
         const fuzz = fuzzyMatch(qt, docTerms);
-        if (fuzz) { score += bm25Term(fuzz[0], doc) * fuzz[1]; matched.push(`~${qt}`); }
+        if (fuzz) { score += bm25Term(fuzz[0], doc) * fuzz[1]; matched.push(`~${qt}`); docHit.add(fuzz[0]); }
       }
+      if (matched.length / qTokens.length < BM25_MIN_QUERY_COVERAGE) continue;
+      if (docHit.size / docTerms.size < BM25_MIN_DOC_COVERAGE) continue;
       if (qBigrams.size > 0) {
         let hits = 0; for (const bg of qBigrams) if (doc.bigrams.has(bg)) hits++;
         if (hits > 0) score *= 1 + 0.5 * (hits / qBigrams.size);
@@ -566,7 +586,10 @@ class SemanticLLMCache {
 
       // If no embedFn: try BM25 fuzzy match (if vectorUrl available), else exact hash
       if (!this.opts.embedFn) {
-        const hashKey = `${namespace}:exact:${Buffer.from(textForEmbed).toString('base64url').slice(0, 32)}`;
+        // Full SHA-256 of the prompt. Until 0.5.3 this was the first 32
+        // base64 characters of the prompt itself, so two prompts that began
+        // with the same 24 bytes shared one key and one answer.
+        const hashKey = `${namespace}:exact:${createHash('sha256').update(textForEmbed).digest('base64url')}`;
 
         // Tier 1a: exact hash
         const exactCached = await this.redis.get(hashKey);
@@ -586,8 +609,11 @@ class SemanticLLMCache {
         if (bm25Hit) {
           const bm25Cached = await this.redis.get(bm25Hit.valKey);
           if (bm25Cached) {
-            let parsedBm25: LLMResponse;
-            try { parsedBm25 = JSON.parse(bm25Cached) as LLMResponse; } catch { parsedBm25 = { content: bm25Cached, model: req.model }; }
+            let parsedBm25: LLMResponse = { content: bm25Cached, model: req.model };
+            try {
+              const p = JSON.parse(bm25Cached) as Partial<LLMResponse> | null;
+              if (p && typeof p === 'object' && typeof p.content === 'string') parsedBm25 = p as LLMResponse;
+            } catch { /* plain text answer */ }
             const tokensSaved = (parsedBm25.inputTokens ?? 500) + (parsedBm25.outputTokens ?? 500);
             const costSaved = estimateCostSaved(req.model, parsedBm25.inputTokens ?? 500, parsedBm25.outputTokens ?? 500);
             this.redis.incr(`${this.opts.namespace}:stats:hits`).catch(() => undefined);
@@ -600,7 +626,12 @@ class SemanticLLMCache {
 
         // Miss — call LLM and store
         const resp = await next(req);
-        await this.redis.set(hashKey, JSON.stringify(resp), 'EX', ttl);
+        const json = JSON.stringify(resp);
+        const id = randomUUID();
+        await this.redis.set(hashKey, json, 'EX', ttl);
+        // Answer and question for the BM25 tier (see localBM25Search)
+        await this.redis.set(`${namespace}:val:${id}`, json, 'EX', ttl);
+        await this.redis.set(`${namespace}:q:${id}`, textForEmbed, 'EX', ttl);
         if (this.opts.debug) {
           console.log('[cachly] stored (exact+BM25 miss). 💡 Add embedFn to also enable pgvector semantic matching');
         }

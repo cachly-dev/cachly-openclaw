@@ -1,31 +1,33 @@
 # @cachly-dev/openclaw
 
-Semantic cache, session store and memory adapter for LLM apps, backed by cachly. A question asked again in other words is answered from the cache instead of a new model call. Exact match and local BM25 search work without embeddings.
-
-> **Looking for shared memory across your AI tools and your team?** It works with Claude Code, Cursor, GitHub Copilot, Windsurf, Cline, Continue.dev, Zed, Codex CLI, Gemini CLI, Google Antigravity, Grok Build and OpenCode, and with JetBrains IDEs. That is the MCP server:
-> [`@cachly-dev/mcp-server`](https://www.npmjs.com/package/@cachly-dev/mcp-server), set up with `npx -y @cachly-dev/mcp-server@latest autopilot`. Explain it once. Every AI knows it.
-
 [![npm](https://img.shields.io/npm/v/@cachly-dev/openclaw?color=red&logo=npm)](https://www.npmjs.com/package/@cachly-dev/openclaw)
 [![npm downloads](https://img.shields.io/npm/dm/@cachly-dev/openclaw?color=blue)](https://www.npmjs.com/package/@cachly-dev/openclaw)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 [![Hosted in the EU](https://img.shields.io/badge/hosted_in-the_EU-003399)](https://cachly.dev/docs/eu-hosted-mcp-memory-server)
 
----
+## Using OpenClaw? Connect the cachly MCP server first
 
-## Before / After
+For OpenClaw the recommended way is the remote MCP server. It runs the full
+cachly algorithm on the server (semantic search, reranking, the team Brain with
+its lessons), with nothing to install:
 
-```typescript
-// ❌ Before: Every user message calls OpenAI. Every time. No exceptions.
-const reply = await openai.chat.completions.create({ model: 'gpt-4o', messages })
-
-// ✅ After: a question the cache already knows is answered without an API call
-const cache = createSemanticLLMCache({ url: process.env.CACHLY_URL })
-const reply = await cache.getOrSet(userMessage, () =>
-  openai.chat.completions.create({ model: 'gpt-4o', messages })
-)
+```bash
+openclaw mcp add cachly --url https://mcp.cachly.dev/mcp/<instance_id> --transport streamable-http --no-probe
 ```
 
-"How do I reset my password?" → "How can I reset my pw?" → **cache hit**.
+Replace `<instance_id>` with the id of your Brain from the
+[cachly.dev dashboard](https://cachly.dev/setup-ai). The URL selects that Brain.
+Every request needs your sign-in or an API key: without one the server answers
+`401`. Sign-in, keys and the other clients are described in
+[Remote MCP: one URL for every agent](https://cachly.dev/docs/remote-mcp).
+
+This package is the other half: a semantic cache, a session store and a memory
+adapter that run **inside your own Node process**, backed by your cachly Redis
+instance. Use it when you want to cache model answers in your code. It does not
+contain the server side ranking of the MCP server.
+
+> **Shared memory across your AI tools and your team?** That is the MCP server too. It works with Claude Code, Cursor, GitHub Copilot, Windsurf, Cline, Continue.dev, Zed, Codex CLI, Gemini CLI, Google Antigravity, Grok Build and OpenCode, and with JetBrains IDEs:
+> [`@cachly-dev/mcp-server`](https://www.npmjs.com/package/@cachly-dev/mcp-server), set up with `npx -y @cachly-dev/mcp-server@latest autopilot`. Explain it once. Every AI knows it.
 
 ---
 
@@ -40,43 +42,90 @@ npm install @cachly-dev/openclaw
 CACHLY_URL=redis://:password@your-instance.cachly.dev:6379
 ```
 
+Every TypeScript example below is type-checked against the package's exports
+in the test suite (`src/__tests__/readme-beispiele.test.ts`).
+
 ---
 
-## ⚡ Semantic LLM Cache: 3 lines
+## ⚡ Semantic LLM Cache
 
-When a user asks the same question in different words, the cache answers it from storage instead of calling the model again.
+`createSemanticLLMCache()` returns a **middleware**: a function that takes a
+request and the model call (`next`). On a hit it returns the stored answer and
+`next` is not called. On a miss it calls `next`, stores the answer and returns it.
 
 ```typescript
 import { createSemanticLLMCache } from '@cachly-dev/openclaw'
+import OpenAI from 'openai'
 
-const cache = createSemanticLLMCache({ url: process.env.CACHLY_URL! })
+const openai = new OpenAI()
+const cached = await createSemanticLLMCache({ url: process.env.CACHLY_URL! })
 
-// Wrap any LLM call, that's it
-const answer = await cache.getOrSet(
-  userPrompt,
-  () => openai.chat.completions.create({ model: 'gpt-4o', messages: [...] })
-)
+const userMessage = 'How do I reset my password?'
+
+const reply = await cached({ prompt: userMessage, model: 'gpt-4o' }, async (req) => {
+  const r = await openai.chat.completions.create({
+    model: req.model,
+    messages: [{ role: 'user', content: req.prompt }],
+  })
+  return {
+    content: r.choices[0].message.content ?? '',
+    model: req.model,
+    inputTokens: r.usage?.prompt_tokens,
+    outputTokens: r.usage?.completion_tokens,
+  }
+})
+
+console.log(reply.content, reply.cached ? '(from cache)' : '(from the model)')
 ```
 
-**Without an embed function + no vectorUrl:** exact-match caching + **local BM25+ fuzzy search** kick in immediately (no API calls). "how do I reset password?" matches "password reset help", purely in-process.
+**Without an embed function:** exact-match caching plus **local BM25+ keyword
+search** over the questions asked before, purely in-process, no API calls.
+"How do I reset my password?" is answered again for "password reset help". A
+hit needs most of the words of both questions to match, so a question that only
+shares a word or a long preamble with a cached one goes to the model. BM25 needs
+a few cached questions in the namespace before it can rank; with only one or two
+entries, expect exact matches only.
 
-**Without an embed function + vectorUrl:** BM25 + hosted pgvector index, higher hit rates across large caches.
-
-**Add semantic matching** by meaning (10 more lines):
+**Add semantic matching** by meaning with an embed function. Rewordings without
+shared words ("How can I reset my pw?") need this:
 
 ```typescript
-const cache = createSemanticLLMCache({
+import { createSemanticLLMCache } from '@cachly-dev/openclaw'
+import OpenAI from 'openai'
+
+const openai = new OpenAI()
+
+const cached = await createSemanticLLMCache({
   url:       process.env.CACHLY_URL!,
-  vectorUrl: process.env.CACHLY_VECTOR_URL,   // from cachly.dev dashboard
+  vectorUrl: process.env.CACHLY_VECTOR_URL,   // optional, from the cachly.dev dashboard
   embedFn:   (text) =>
     openai.embeddings.create({ model: 'text-embedding-3-small', input: text })
-      .then(r => r.data[0].embedding),
+      .then((r: { data: Array<{ embedding: number[] }> }) => r.data[0].embedding),
   threshold: 0.92,   // cosine similarity (default)
   ttl:       3600,   // seconds
 })
 ```
 
-"How do I reset my password?" → "How can I reset my pw?" → **same cache hit**.
+Without `vectorUrl` the vectors are kept in your Redis instance; with it they
+go to the hosted pgvector index.
+
+**Pre-fill and stats** are on the class:
+
+```typescript
+import { SemanticLLMCache } from '@cachly-dev/openclaw'
+
+const embedFn = async (text: string): Promise<number[]> => [text.length, 1, 0] // your embedding call
+
+const cache = new SemanticLLMCache({ url: process.env.CACHLY_URL!, embedFn })
+const { warmed, skipped } = await cache.warmup([
+  { prompt: 'What are your business hours?', value: 'Mon to Fri, 9:00 to 18:00 CET.' },
+])
+export const llmMiddleware = await cache.middleware()   // same middleware as above
+const { hits, misses, hitRate } = await cache.stats()
+console.log({ warmed, skipped, hits, misses, hitRate })
+```
+
+`warmup()` needs an `embedFn`; without one every entry is counted as skipped.
 
 ---
 
@@ -92,18 +141,28 @@ After 10 cache hits, the console logs a line like this (your numbers will differ
 
 ## 🗄️ Session Store
 
-Persist conversation history in Redis: no cold starts, no lost context:
+Persist conversation history in Redis: no cold starts, no lost context.
+A session is an object with its messages, not a bare array:
 
 ```typescript
-import { createCachlySessionStore } from '@cachly-dev/openclaw'
+import { createCachlySessionStore, type SessionData } from '@cachly-dev/openclaw'
 
 const sessions = createCachlySessionStore({
   url: process.env.CACHLY_URL!,
   ttl: 604800,  // 7 days
 })
 
-const history = await sessions.get(userId)
-await sessions.set(userId, [...history, { role: 'user', content: message }])
+const userId = 'user-42'
+const session: SessionData = (await sessions.get(userId)) ?? {
+  id: userId,
+  messages: [],
+  metadata: {},
+  createdAt: Date.now(),
+  updatedAt: Date.now(),
+}
+
+session.messages.push({ role: 'user', content: 'Hello!', timestamp: Date.now() })
+await sessions.set(userId, session)
 ```
 
 Works with any LLM framework: OpenAI, LangChain, Vercel AI SDK, etc.
@@ -112,55 +171,74 @@ Works with any LLM framework: OpenAI, LangChain, Vercel AI SDK, etc.
 
 ## 🧠 Memory Adapter
 
-Long-term semantic memory: store facts, recall by meaning:
+Long-term semantic memory per agent: store facts, recall by meaning.
 
 ```typescript
 import { createCachlyMemoryAdapter } from '@cachly-dev/openclaw'
+import OpenAI from 'openai'
+
+const openai = new OpenAI()
 
 const memory = createCachlyMemoryAdapter({
   url:       process.env.CACHLY_URL!,
-  vectorUrl: process.env.CACHLY_VECTOR_URL!,
-  embedFn:   myEmbedFn,
+  vectorUrl: process.env.CACHLY_VECTOR_URL,
+  embedFn:   (text) =>
+    openai.embeddings.create({ model: 'text-embedding-3-small', input: text })
+      .then((r: { data: Array<{ embedding: number[] }> }) => r.data[0].embedding),
   ttl:       7776000,  // 90 days
 })
 
-await memory.store({ id: 'pref-1', text: 'User prefers TypeScript over Python' })
-const results = await memory.search('programming language preference', { topK: 5 })
-// → [{ text: 'User prefers TypeScript over Python', score: 0.97 }]
+await memory.store({
+  agentId:    'assistant',
+  content:    'User prefers TypeScript over Python',
+  type:       'preference',
+  importance: 0.8,
+})
+
+const results = await memory.search('programming language preference', 'assistant', { topK: 5 })
+for (const { entry, similarity } of results) console.log(entry.content, similarity)
+// → User prefers TypeScript over Python 0.9 (your score will differ)
 ```
 
 ---
 
 ## 🔍 Brain Search (BM25+)
 
-Full-text search over cached data, no embeddings needed:
+Keyword search over the data of a cache instance, no embeddings needed. The
+first argument is the instance's batch URL, `https://api.cachly.dev/v1/cache/<token>`:
 
 ```typescript
 import { brainSearch } from '@cachly-dev/openclaw'
 
-const results = await brainSearch(process.env.CACHLY_VECTOR_URL!, 'deploy authentication error')
-// → [{ key: 'lesson:fix:auth', score: 4.2, preview: '...' }]
+const { results, total_docs } = await brainSearch(
+  process.env.CACHLY_BATCH_URL!,
+  'deploy authentication error',
+  5,
+)
+for (const r of results) console.log(r.key, r.score, r.matched_words, r.preview)
+console.log(`searched ${total_docs} entries`)
 ```
 
 ---
 
 ## 🧩 Standalone: works with any LLM stack
 
-No OpenClaw needed. Drop into LangChain, Vercel AI SDK, plain `fetch`, or any custom pipeline:
+No OpenClaw needed. The middleware wraps any call that returns text.
 
 ### LangChain
 ```typescript
 import { createSemanticLLMCache } from '@cachly-dev/openclaw'
 import { ChatOpenAI } from '@langchain/openai'
 
-const cache = createSemanticLLMCache({ url: process.env.CACHLY_URL! })
-const llm = new ChatOpenAI()
+const cached = await createSemanticLLMCache({ url: process.env.CACHLY_URL! })
+const llm = new ChatOpenAI({ model: 'gpt-4o' })
 
-async function cachedInvoke(prompt: string) {
-  return cache.getOrSet(
-    prompt,
-    () => llm.invoke(prompt).then(r => ({ content: r.content as string, model: 'gpt-4o' }))
-  )
+export async function cachedInvoke(prompt: string): Promise<string> {
+  const reply = await cached({ prompt, model: 'gpt-4o' }, async (req) => {
+    const r = await llm.invoke(req.prompt)
+    return { content: String(r.content), model: req.model }
+  })
+  return reply.content
 }
 ```
 
@@ -170,14 +248,14 @@ import { createSemanticLLMCache } from '@cachly-dev/openclaw'
 import { generateText } from 'ai'
 import { openai } from '@ai-sdk/openai'
 
-const cache = createSemanticLLMCache({ url: process.env.CACHLY_URL! })
+const cached = await createSemanticLLMCache({ url: process.env.CACHLY_URL! })
 
 export async function POST(req: Request) {
-  const { prompt } = await req.json()
-  const result = await cache.getOrSet(
-    prompt,
-    () => generateText({ model: openai('gpt-4o'), prompt }).then(r => ({ content: r.text, model: 'gpt-4o' }))
-  )
+  const { prompt } = (await req.json()) as { prompt: string }
+  const result = await cached({ prompt, model: 'gpt-4o' }, async (r) => {
+    const out = await generateText({ model: openai(r.model), prompt: r.prompt })
+    return { content: out.text, model: r.model }
+  })
   return Response.json(result)
 }
 ```
@@ -186,29 +264,48 @@ export async function POST(req: Request) {
 ```typescript
 import { createSemanticLLMCache } from '@cachly-dev/openclaw'
 
-const cache = createSemanticLLMCache({ url: process.env.CACHLY_URL! })
+const cached = await createSemanticLLMCache({ url: process.env.CACHLY_URL! })
 
-const answer = await cache.getOrSet(
-  userMessage,
-  async () => {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'x-api-key': process.env.ANTHROPIC_KEY!, 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'claude-opus-4-5', max_tokens: 1024, messages: [{ role: 'user', content: userMessage }] }),
-    })
-    const json = await res.json()
-    return { content: json.content[0].text, model: 'claude-opus-4-5', inputTokens: json.usage.input_tokens, outputTokens: json.usage.output_tokens }
+const userMessage = 'Summarize the GDPR in three sentences.'
+
+const answer = await cached({ prompt: userMessage, model: 'claude-opus-5-5' }, async (req) => {
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'x-api-key': process.env.ANTHROPIC_KEY!,
+      'anthropic-version': '2023-06-01',
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: req.model,
+      max_tokens: 1024,
+      messages: [{ role: 'user', content: req.prompt }],
+    }),
+  })
+  const json = (await res.json()) as {
+    content: Array<{ text: string }>
+    usage: { input_tokens: number; output_tokens: number }
   }
-)
+  return {
+    content: json.content[0].text,
+    model: req.model,
+    inputTokens: json.usage.input_tokens,
+    outputTokens: json.usage.output_tokens,
+  }
+})
+console.log(answer.content)
 ```
 
 ---
 
-## 🦾 OpenClaw adapter (bonus)
+## 🦾 OpenClaw adapter (in-process)
 
-If you use [OpenClaw](https://openclaw.ai), one function wires everything:
+For the Brain and its lessons in OpenClaw, use the [remote MCP server](#using-openclaw-connect-the-cachly-mcp-server-first)
+above. For caching inside your OpenClaw workspace, one function creates the
+session store, the LLM middleware and (with an `embedFn`) the memory engine:
 
 ```typescript
+// openclaw.config.ts
 import { createCachlyOpenClawConfig } from '@cachly-dev/openclaw'
 import OpenAI from 'openai'
 
@@ -219,16 +316,16 @@ const cachlyConfig = await createCachlyOpenClawConfig({
   vectorUrl: process.env.CACHLY_VECTOR_URL,
   embedFn:   (t) =>
     openai.embeddings.create({ model: 'text-embedding-3-small', input: t })
-      .then(r => r.data[0].embedding),
+      .then((r: { data: Array<{ embedding: number[] }> }) => r.data[0].embedding),
+  skipPatterns: ['weather', 'time now'],
 })
 
-const app = new OpenClawApp({
+// { sessionStore, llmMiddleware, memoryEngine }
+export default {
   ...cachlyConfig,
   // ... rest of your config
-})
+}
 ```
-
-This gives you: semantic cache + persistent sessions + Redis memory, all across WhatsApp, Telegram, Slack, Discord at once.
 
 ---
 
