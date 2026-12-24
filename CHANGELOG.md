@@ -7,6 +7,17 @@
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **The cache never costs you an answer.** If the store or the embedding service
+  fails, the model is called as if there were no cache. An answer the model has
+  already given is returned even if it could not be stored, and a damaged entry
+  counts as a miss.
+
+---
+
 ## [0.5.4] – 2026-12-21
 
 ### Fixed

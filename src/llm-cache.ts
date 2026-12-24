@@ -442,6 +442,17 @@ function cosineSimilarity(a: number[], b: number[]): number {
   return dot / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
+/** A stored answer, or null if there is none or it is damaged (then it counts as a miss). */
+function parseAnswer(raw: string | null): LLMResponse | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as LLMResponse | null;
+    return parsed && typeof parsed.content === 'string' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 // ── Implementation ────────────────────────────────────────────────────────────
 
 class SemanticLLMCache {
@@ -570,7 +581,37 @@ class SemanticLLMCache {
     return best;
   }
 
+  /**
+   * The cache may save a call, it must never cost one. Any cache or embedding
+   * failure (store unreachable, connection cut, rate limit) falls through to the
+   * model, and an answer the model already gave is returned even if storing it
+   * fails. Errors of the model itself reach the caller unchanged.
+   */
   async middleware(): Promise<LLMMiddleware> {
+    const cached = this.cachedCall();
+    return async (req, next) => {
+      let answer: LLMResponse | undefined;
+      let modelError: { error: unknown } | undefined;
+      const call: typeof next = async (r) => {
+        try {
+          answer = await next(r);
+          return answer;
+        } catch (error) {
+          modelError = { error };
+          throw error;
+        }
+      };
+      try {
+        return await cached(req, call);
+      } catch (err) {
+        if (modelError) throw modelError.error;
+        if (this.opts.debug) console.warn(`[cachly] cache unavailable, passing through: ${String(err)}`);
+        return answer ?? next(req);
+      }
+    };
+  }
+
+  private cachedCall(): LLMMiddleware {
     return async (req, next) => {
       if (this.shouldSkip(req)) return next(req);
 
@@ -592,9 +633,8 @@ class SemanticLLMCache {
         const hashKey = `${namespace}:exact:${createHash('sha256').update(textForEmbed).digest('base64url')}`;
 
         // Tier 1a: exact hash
-        const exactCached = await this.redis.get(hashKey);
-        if (exactCached) {
-          const parsedExact = JSON.parse(exactCached) as LLMResponse;
+        const parsedExact = parseAnswer(await this.redis.get(hashKey));
+        if (parsedExact) {
           const tokensSaved = (parsedExact.inputTokens ?? 500) + (parsedExact.outputTokens ?? 500);
           const costSaved = estimateCostSaved(req.model, parsedExact.inputTokens ?? 500, parsedExact.outputTokens ?? 500);
           this.redis.incr(`${this.opts.namespace}:stats:hits`).catch(() => undefined);
