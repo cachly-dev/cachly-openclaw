@@ -12,13 +12,14 @@ cachly algorithm on the server (semantic search, reranking, the team Brain with
 its lessons), with nothing to install:
 
 ```bash
-openclaw mcp add cachly --url https://mcp.cachly.dev/mcp/<instance_id> --transport streamable-http --no-probe
+export CACHLY_KEY=cky_live_...   # your API key, from https://cachly.dev/setup-ai
+openclaw mcp add cachly --url https://mcp.cachly.dev/mcp --transport streamable-http \
+  --header "Authorization=Bearer $CACHLY_KEY" --no-probe
 ```
 
-Replace `<instance_id>` with the id of your Brain from the
-[cachly.dev dashboard](https://cachly.dev/setup-ai). The URL selects that Brain.
-Every request needs your sign-in or an API key: without one the server answers
-`401`. Sign-in, keys and the other clients are described in
+This opens your own Brain. With several Brains, append the id of the one you want
+to the URL: `https://mcp.cachly.dev/mcp/YOUR_INSTANCE_ID`. Every request needs an
+API key or a sign-in: without one the server answers `401`. Sign-in, keys and the other clients are described in
 [Remote MCP: one URL for every agent](https://cachly.dev/docs/remote-mcp).
 
 This package is the other half: a semantic cache, a session store and a memory

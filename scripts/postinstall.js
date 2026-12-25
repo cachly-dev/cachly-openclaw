@@ -23,7 +23,8 @@ ${line}
   ${c.cyan}const reply  = await cached({ prompt, model }, (req) => callYourModel(req))${c.reset}
 
   ${c.green}A question the cache knows is answered without a model call.${c.reset}
-  ${c.yellow}OpenClaw:${c.reset} ${c.cyan}openclaw mcp add cachly --url https://mcp.cachly.dev/mcp/<instance_id> --transport streamable-http --no-probe${c.reset}
+  ${c.yellow}OpenClaw:${c.reset} ${c.dim}(key: https://cachly.dev/setup-ai, as CACHLY_KEY)${c.reset}
+  ${c.cyan}openclaw mcp add cachly --url https://mcp.cachly.dev/mcp --transport streamable-http --header "Authorization=Bearer $CACHLY_KEY" --no-probe${c.reset}
 
   ${c.dim}───────────────────────────────────────────────────────${c.reset}
   ${c.yellow}🧠 Also give your AI editor permanent memory:${c.reset}

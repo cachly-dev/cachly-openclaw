@@ -91,7 +91,7 @@ await cache.getOrSet('q', async () => ({ content: 'a', model: 'm' }))`;
 
   it("puts the remote MCP server first", () => {
     const cmd =
-      "openclaw mcp add cachly --url https://mcp.cachly.dev/mcp/<instance_id> --transport streamable-http --no-probe";
+      'openclaw mcp add cachly --url https://mcp.cachly.dev/mcp --transport streamable-http \\\n  --header "Authorization=Bearer $CACHLY_KEY" --no-probe';
     expect(readme).toContain(cmd);
     expect(readme.indexOf(cmd)).toBeLessThan(readme.indexOf("## Setup"));
   });
